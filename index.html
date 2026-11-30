@@ -829,7 +829,7 @@
   let hoveredHub = null;
   let selectedHub = null;
 
-  const gl = glCanvas.getContext('webgl', { antialias: true, alpha: true, premultipliedAlpha: false });
+  const gl = glCanvas.getContext('webgl', { antialias: true, alpha: false });
 
   // Build static vertex arrays for tracts (line segments)
   const tractVertCount = tracts.length * SEGMENTS_PER_TRACT * 2;
@@ -852,22 +852,22 @@
           let r, g, b, a;
           if (mode === 'dti') {
             // Authentic DTI directional RGB: L-R Red, S-I Blue, A-P Green
-            r = clamp(p.tx * 1.15 + 0.08, 0, 1);
-            g = clamp(p.tz * 1.15 + 0.08, 0, 1);
-            b = clamp(p.ty * 1.15 + 0.10, 0, 1);
-            a = 0.24 * dimFactor;
+            r = clamp(p.tx * 1.2 + 0.08, 0, 1);
+            g = clamp(p.tz * 1.2 + 0.08, 0, 1);
+            b = clamp(p.ty * 1.2 + 0.10, 0, 1);
+            a = 0.32 * dimFactor;
           } else if (mode === 'firing') {
-            r = netCol[0] * 0.45 + 0.08;
-            g = netCol[1] * 0.45 + 0.14;
-            b = netCol[2] * 0.55 + 0.26;
-            a = 0.12 * dimFactor;
+            r = netCol[0] * 0.50 + 0.08;
+            g = netCol[1] * 0.50 + 0.14;
+            b = netCol[2] * 0.60 + 0.28;
+            a = 0.16 * dimFactor;
           } else if (mode === 'deep') {
             const isDeepTract = (tr.net === 'limbic' || tr.net === 'subcortical' || tr.net === 'cerebellar' || tr.name.includes('Fornix') || tr.name.includes('Corticospinal') || tr.name.includes('Callosum'));
             r = netCol[0]; g = netCol[1]; b = netCol[2];
-            a = (isDeepTract ? 0.34 : 0.05) * dimFactor;
+            a = (isDeepTract ? 0.40 : 0.06) * dimFactor;
           } else {
             r = netCol[0]; g = netCol[1]; b = netCol[2];
-            a = 0.20 * dimFactor;
+            a = 0.27 * dimFactor;
           }
           tractColArr[ptr * 4]     = clamp(r, 0, 1);
           tractColArr[ptr * 4 + 1] = clamp(g, 0, 1);
@@ -901,8 +901,8 @@
   const shellSizeArr = new Float32Array(shellCount);
 
   function rebuildShellColors() {
-    const cortexAlpha = mode === 'deep' ? cortexOpacity * 0.18 : cortexOpacity * 0.42;
-    const deepAlpha = mode === 'deep' ? 0.62 : Math.max(0.28, cortexOpacity * 0.58);
+    const cortexAlpha = mode === 'deep' ? cortexOpacity * 0.22 : cortexOpacity * 0.54;
+    const deepAlpha = mode === 'deep' ? 0.72 : Math.max(0.34, cortexOpacity * 0.65);
     for (let i = 0; i < shellCount; i++) {
       const p = allShellPts[i];
       const isCortex = i < cortexPoints.length;
@@ -954,9 +954,33 @@
   }
 
   let glProgram = null;
+  let bgProgram = null;
   let glBuffers = null;
 
   if (gl) {
+    const bgVsSrc = `
+      attribute vec2 aBgPos;
+      varying vec2 vUv;
+      void main() {
+        vUv = aBgPos * 0.5 + 0.5;
+        gl_Position = vec4(aBgPos, 0.0, 1.0);
+      }
+    `;
+    const bgFsSrc = `
+      precision mediump float;
+      varying vec2 vUv;
+      void main() {
+        vec2 d = vUv - vec2(0.5, 0.52);
+        float dist = length(d) * 1.45;
+        vec3 cCenter = vec3(0.043, 0.086, 0.188);
+        vec3 cMid    = vec3(0.020, 0.039, 0.094);
+        vec3 cEdge   = vec3(0.008, 0.016, 0.039);
+        vec3 col = mix(cCenter, cMid, smoothstep(0.0, 0.58, dist));
+        col = mix(col, cEdge, smoothstep(0.58, 1.05, dist));
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `;
+
     const vsSrc = `
       attribute vec3 aPos;
       attribute vec4 aCol;
@@ -965,15 +989,13 @@
       uniform float uDPR;
       uniform float uIsLine;
       varying vec4 vCol;
-      varying float vDepth;
       void main() {
         vec4 clip = uMVP * vec4(aPos, 1.0);
         gl_Position = clip;
-        float depthFade = clamp(1.38 - (clip.w - 2.0) * 0.26, 0.28, 1.15);
+        float depthFade = clamp(1.38 - (clip.w - 2.0) * 0.25, 0.30, 1.15);
         vCol = vec4(aCol.rgb, aCol.a * depthFade);
-        vDepth = clip.w;
         if (uIsLine < 0.5) {
-          gl_PointSize = aSize * uDPR * (3.1 / max(clip.w, 0.8));
+          gl_PointSize = aSize * uDPR * (3.15 / max(clip.w, 0.8));
         } else {
           gl_PointSize = 1.0;
         }
@@ -992,8 +1014,8 @@
           float r2 = dot(d, d) * 4.0;
           if (r2 > 1.0) discard;
           float falloff = uGlowMode > 0.5
-            ? exp(-r2 * 3.8) * (1.0 - r2)
-            : smoothstep(1.0, 0.1, r2);
+            ? exp(-r2 * 3.6) * (1.0 - r2)
+            : (1.0 - smoothstep(0.1, 1.0, r2));
           gl_FragColor = vec4(vCol.rgb, vCol.a * falloff);
         }
       }
@@ -1003,55 +1025,81 @@
       const sh = gl.createShader(type);
       gl.shaderSource(sh, src);
       gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        console.error('Shader compile error:', gl.getShaderInfoLog(sh));
+        return null;
+      }
       return sh;
     }
 
-    glProgram = gl.createProgram();
-    gl.attachShader(glProgram, compile(gl.VERTEX_SHADER, vsSrc));
-    gl.attachShader(glProgram, compile(gl.FRAGMENT_SHADER, fsSrc));
-    gl.linkProgram(glProgram);
-    gl.useProgram(glProgram);
+    function linkProg(vs, fs) {
+      const sV = compile(gl.VERTEX_SHADER, vs);
+      const sF = compile(gl.FRAGMENT_SHADER, fs);
+      if (!sV || !sF) return null;
+      const p = gl.createProgram();
+      gl.attachShader(p, sV);
+      gl.attachShader(p, sF);
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+        console.error('Program link error:', gl.getProgramInfoLog(p));
+        return null;
+      }
+      return p;
+    }
 
-    const tractPosBuf  = gl.createBuffer();
-    const tractColBuf  = gl.createBuffer();
-    const shellPosBuf  = gl.createBuffer();
-    const shellColBuf  = gl.createBuffer();
-    const shellSizeBuf = gl.createBuffer();
-    const dynPosBuf    = gl.createBuffer();
-    const dynColBuf    = gl.createBuffer();
-    const dynSizeBuf   = gl.createBuffer();
+    bgProgram = linkProg(bgVsSrc, bgFsSrc);
+    glProgram = linkProg(vsSrc, fsSrc);
 
-    gl.bindBuffer(gl.ARRAY_BUFFER, tractPosBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, tractPosArr, gl.STATIC_DRAW);
-    gl.bindBuffer(gl.ARRAY_BUFFER, tractColBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, tractColArr, gl.DYNAMIC_DRAW);
+    if (glProgram && bgProgram) {
+      const bgBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, bgBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
 
-    gl.bindBuffer(gl.ARRAY_BUFFER, shellPosBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, shellPosArr, gl.STATIC_DRAW);
-    gl.bindBuffer(gl.ARRAY_BUFFER, shellColBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, shellColArr, gl.DYNAMIC_DRAW);
-    gl.bindBuffer(gl.ARRAY_BUFFER, shellSizeBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, shellSizeArr, gl.STATIC_DRAW);
+      const tractPosBuf  = gl.createBuffer();
+      const tractColBuf  = gl.createBuffer();
+      const shellPosBuf  = gl.createBuffer();
+      const shellColBuf  = gl.createBuffer();
+      const shellSizeBuf = gl.createBuffer();
+      const dynPosBuf    = gl.createBuffer();
+      const dynColBuf    = gl.createBuffer();
+      const dynSizeBuf   = gl.createBuffer();
 
-    gl.bindBuffer(gl.ARRAY_BUFFER, dynPosBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, dynPosArr, gl.DYNAMIC_DRAW);
-    gl.bindBuffer(gl.ARRAY_BUFFER, dynColBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, dynColArr, gl.DYNAMIC_DRAW);
-    gl.bindBuffer(gl.ARRAY_BUFFER, dynSizeBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, dynSizeArr, gl.DYNAMIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, tractPosBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, tractPosArr, gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, tractColBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, tractColArr, gl.DYNAMIC_DRAW);
 
-    glBuffers = {
-      tractPosBuf, tractColBuf,
-      shellPosBuf, shellColBuf, shellSizeBuf,
-      dynPosBuf, dynColBuf, dynSizeBuf,
-      aPos: gl.getAttribLocation(glProgram, 'aPos'),
-      aCol: gl.getAttribLocation(glProgram, 'aCol'),
-      aSize: gl.getAttribLocation(glProgram, 'aSize'),
-      uMVP: gl.getUniformLocation(glProgram, 'uMVP'),
-      uDPR: gl.getUniformLocation(glProgram, 'uDPR'),
-      uIsLine: gl.getUniformLocation(glProgram, 'uIsLine'),
-      uGlowMode: gl.getUniformLocation(glProgram, 'uGlowMode')
-    };
+      gl.bindBuffer(gl.ARRAY_BUFFER, shellPosBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, shellPosArr, gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, shellColBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, shellColArr, gl.DYNAMIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, shellSizeBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, shellSizeArr, gl.STATIC_DRAW);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, dynPosBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, dynPosArr, gl.DYNAMIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, dynColBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, dynColArr, gl.DYNAMIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, dynSizeBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, dynSizeArr, gl.DYNAMIC_DRAW);
+
+      glBuffers = {
+        bgBuf,
+        aBgPos: gl.getAttribLocation(bgProgram, 'aBgPos'),
+        tractPosBuf, tractColBuf,
+        shellPosBuf, shellColBuf, shellSizeBuf,
+        dynPosBuf, dynColBuf, dynSizeBuf,
+        aPos: gl.getAttribLocation(glProgram, 'aPos'),
+        aCol: gl.getAttribLocation(glProgram, 'aCol'),
+        aSize: gl.getAttribLocation(glProgram, 'aSize'),
+        uMVP: gl.getUniformLocation(glProgram, 'uMVP'),
+        uDPR: gl.getUniformLocation(glProgram, 'uDPR'),
+        uIsLine: gl.getUniformLocation(glProgram, 'uIsLine'),
+        uGlowMode: gl.getUniformLocation(glProgram, 'uGlowMode')
+      };
+    } else {
+      glProgram = null;
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -1339,12 +1387,25 @@
       }
     }
 
-    if (gl && glProgram) {
+    if (gl && glProgram && bgProgram) {
       gl.viewport(0, 0, glCanvas.width, glCanvas.height);
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
+
+      // 0) Opaque Dark Obsidian Radial Gradient Backdrop
+      gl.disable(gl.BLEND);
+      gl.useProgram(bgProgram);
+      if (glBuffers.aPos >= 0) gl.disableVertexAttribArray(glBuffers.aPos);
+      if (glBuffers.aCol >= 0) gl.disableVertexAttribArray(glBuffers.aCol);
+      if (glBuffers.aSize >= 0) gl.disableVertexAttribArray(glBuffers.aSize);
+      gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.bgBuf);
+      gl.enableVertexAttribArray(glBuffers.aBgPos);
+      gl.vertexAttribPointer(glBuffers.aBgPos, 2, gl.FLOAT, false, 0, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      gl.disableVertexAttribArray(glBuffers.aBgPos);
+
+      // Switch to 3D additive bioluminescent brain shader
+      gl.useProgram(glProgram);
       gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE); // Additive bioluminescent glow
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
 
       gl.uniformMatrix4fv(glBuffers.uMVP, false, cam.m);
       gl.uniform1f(glBuffers.uDPR, dpr);
@@ -1365,8 +1426,10 @@
 
       // 2) White-Matter Tractography Fibers
       gl.uniform1f(glBuffers.uIsLine, 1.0);
-      gl.disableVertexAttribArray(glBuffers.aSize);
-      gl.vertexAttrib1f(glBuffers.aSize, 1.0);
+      if (glBuffers.aSize >= 0) {
+        gl.disableVertexAttribArray(glBuffers.aSize);
+        gl.vertexAttrib1f(glBuffers.aSize, 1.0);
+      }
       gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.tractPosBuf);
       gl.vertexAttribPointer(glBuffers.aPos, 3, gl.FLOAT, false, 0, 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.tractColBuf);
@@ -1386,8 +1449,10 @@
 
       gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.dynSizeBuf);
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, dynSizeArr.subarray(0, dynCount));
-      gl.enableVertexAttribArray(glBuffers.aSize);
-      gl.vertexAttribPointer(glBuffers.aSize, 1, gl.FLOAT, false, 0, 0);
+      if (glBuffers.aSize >= 0) {
+        gl.enableVertexAttribArray(glBuffers.aSize);
+        gl.vertexAttribPointer(glBuffers.aSize, 1, gl.FLOAT, false, 0, 0);
+      }
       gl.drawArrays(gl.POINTS, 0, dynCount);
     }
 
@@ -1395,7 +1460,7 @@
     hudCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     hudCtx.clearRect(0, 0, w, h);
 
-    if (!gl || !glProgram) {
+    if (!gl || !glProgram || !bgProgram) {
       const proj = (px, py, pz) => {
         const rx = cam.r00 * px + cam.r01 * py + cam.r02 * pz + cam.tx;
         const ry = cam.r10 * px + cam.r11 * py + cam.r12 * pz + cam.ty;
