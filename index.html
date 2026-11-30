@@ -982,12 +982,13 @@
     `;
 
     const vsSrc = `
+      precision highp float;
       attribute vec3 aPos;
       attribute vec4 aCol;
       attribute float aSize;
       uniform mat4 uMVP;
       uniform float uDPR;
-      uniform float uIsLine;
+      uniform mediump float uIsLine;
       varying vec4 vCol;
       void main() {
         vec4 clip = uMVP * vec4(aPos, 1.0);
@@ -1003,8 +1004,8 @@
     `;
     const fsSrc = `
       precision mediump float;
-      uniform float uIsLine;
-      uniform float uGlowMode;
+      uniform mediump float uIsLine;
+      uniform mediump float uGlowMode;
       varying vec4 vCol;
       void main() {
         if (uIsLine > 0.5) {
