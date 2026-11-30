@@ -1,0 +1,1485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Human Whole-Brain 3D Connectome &amp; Neural Network</title>
+  <meta name="description" content="Interactive 3D dark-mode human whole-brain connectome, DTI white-matter tractography, and real-time action potential propagation." />
+  <meta property="og:title" content="Human Whole-Brain 3D Connectome &amp; Neural Network" />
+  <meta property="og:description" content="Explore white-matter fasciculi, anatomical hubs, DTI directional color coding, and live neural cascades in 3D." />
+  <meta name="theme-color" content="#03060f" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050a18'/%3E%3Ccircle cx='32' cy='32' r='16' fill='none' stroke='%2322d3ee' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%2322d3ee'/%3E%3C/svg%3E" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #02040a;
+      color: #e2e8f0;
+      font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+    #app {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      background: radial-gradient(ellipse at 50% 48%, #0b1630 0%, #050a18 56%, #02040a 100%);
+    }
+    .toolbar {
+      position: relative;
+      z-index: 10;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 16px;
+      background: rgba(4, 8, 18, 0.78);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 12px;
+    }
+    .mode-group {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      padding: 3px;
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 9px;
+    }
+    .mode-btn, .ctrl-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: #94a3b8;
+      padding: 6px 11px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .mode-btn:hover { color: #f8fafc; }
+    .mode-btn.active {
+      background: #0ea5e9;
+      color: #020617;
+      font-weight: 600;
+      box-shadow: 0 0 14px rgba(14, 165, 233, 0.35);
+    }
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      color: #94a3b8;
+    }
+    .slider-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+    }
+    #cortexRange {
+      width: 82px;
+      accent-color: #22d3ee;
+      cursor: pointer;
+    }
+    .ctrl-btn {
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(15, 23, 42, 0.8);
+      color: #e2e8f0;
+    }
+    .ctrl-btn:hover { background: rgba(30, 41, 59, 0.9); }
+    .ctrl-btn.primary {
+      background: #0ea5e9;
+      border-color: #38bdf8;
+      color: #020617;
+      font-weight: 600;
+    }
+    .ctrl-btn.primary:hover { background: #38bdf8; }
+    #stage {
+      position: relative;
+      flex: 1 1 auto;
+      width: 100%;
+      overflow: hidden;
+    }
+    #glCanvas, #hudCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    #glCanvas {
+      cursor: grab;
+      touch-action: none;
+    }
+    #glCanvas:active { cursor: grabbing; }
+    #hudCanvas { pointer-events: none; }
+    .hud-tl {
+      position: absolute;
+      top: 14px;
+      left: 16px;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .title-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      color: #f1f5f9;
+    }
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: #22d3ee;
+      box-shadow: 0 0 10px #22d3ee;
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.55; transform: scale(0.85); }
+    }
+    #statsLine {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      color: #94a3b8;
+    }
+    #inspector {
+      position: absolute;
+      top: 14px;
+      right: 16px;
+      pointer-events: none;
+      max-width: 280px;
+      text-align: right;
+      background: rgba(2, 6, 23, 0.72);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+      padding: 8px 12px;
+    }
+    #inspTitle {
+      font-size: 12px;
+      font-weight: 600;
+      color: #67e8f9;
+    }
+    .ba-tag {
+      color: #94a3b8;
+      font-weight: 400;
+    }
+    #inspMeta {
+      font-size: 11px;
+      color: #cbd5e1;
+      line-height: 1.35;
+      margin-top: 3px;
+    }
+    #legend {
+      position: absolute;
+      bottom: 14px;
+      left: 16px;
+      pointer-events: none;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 12px;
+      background: rgba(2, 6, 23, 0.68);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+      padding: 6px 12px;
+      font-size: 11px;
+      color: #cbd5e1;
+    }
+    .leg-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .leg-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      display: inline-block;
+    }
+    .hud-br {
+      position: absolute;
+      bottom: 14px;
+      right: 16px;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 5px;
+    }
+    #circuitToast {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      color: #fcd34d;
+      background: rgba(2, 6, 23, 0.8);
+      border: 1px solid rgba(251, 191, 36, 0.25);
+      border-radius: 6px;
+      padding: 4px 8px;
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+    .hint {
+      font-size: 11px;
+      color: rgba(148, 163, 184, 0.9);
+    }
+    @media (max-width: 640px) {
+      .toolbar { padding: 8px 10px; }
+      #inspector { max-width: 195px; padding: 6px 8px; }
+      .hint { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div class="toolbar">
+      <div class="mode-group">
+        <button data-mode="connectome" class="mode-btn active">Networks</button>
+        <button data-mode="dti" class="mode-btn">DTI RGB</button>
+        <button data-mode="firing" class="mode-btn">Neural Spikes</button>
+        <button data-mode="deep" class="mode-btn">Subcortical</button>
+      </div>
+      <div class="controls">
+        <label class="slider-label" title="Pial cortex shell opacity">
+          <span>Cortex</span>
+          <input id="cortexRange" type="range" min="0" max="100" value="58" />
+        </label>
+        <button id="spinBtn" class="ctrl-btn" title="Toggle 3D rotation">Spin: On</button>
+        <button id="pulseBtn" class="ctrl-btn primary" title="Trigger evoked action potential cascade">Evoke Wave</button>
+      </div>
+    </div>
+
+    <div id="stage">
+      <canvas id="glCanvas"></canvas>
+      <canvas id="hudCanvas"></canvas>
+
+      <div class="hud-tl">
+        <div class="title-row">
+          <span class="pulse-dot"></span>
+          <span>HUMAN WHOLE-BRAIN CONNECTOME</span>
+        </div>
+        <div id="statsLine">Loading tractography...</div>
+      </div>
+
+      <div id="inspector">
+        <div id="inspTitle">Whole-Brain Connectome Dynamics</div>
+        <div id="inspMeta">Hover or click any cortical/subcortical hub to inspect &amp; stimulate</div>
+      </div>
+
+      <div id="legend"></div>
+
+      <div class="hud-br">
+        <div id="circuitToast"></div>
+        <div class="hint">Drag to orbit · Scroll to zoom · Click hub to stimulate</div>
+      </div>
+    </div>
+  </div>
+<script>
+(() => {
+  'use strict';
+
+  // ---------------------------------------------------------------------------
+  // 1. Deterministic PRNG & Math Helpers
+  // ---------------------------------------------------------------------------
+  let seed = 42197;
+  function rand() {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  }
+  function randRange(a, b) { return a + (b - a) * rand(); }
+  function gauss() {
+    let u = 0, v = 0;
+    while (u === 0) u = rand();
+    while (v === 0) v = rand();
+    return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+  }
+  function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+  function smoothstep(e0, e1, x) {
+    const t = clamp((x - e0) / (e1 - e0), 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+  function mix(a, b, t) { return a + (b - a) * t; }
+
+  // ---------------------------------------------------------------------------
+  // 2. Functional Networks & Palette
+  // ---------------------------------------------------------------------------
+  const NETWORKS = {
+    dmn:        { label: 'Default Mode',    color: [1.00, 0.72, 0.24], hex: '#ffb83d' },
+    executive:  { label: 'Executive',       color: [0.18, 0.85, 1.00], hex: '#2ed9ff' },
+    salience:   { label: 'Salience',        color: [1.00, 0.30, 0.56], hex: '#ff4d8f' },
+    motor:      { label: 'Somatomotor',     color: [0.16, 0.94, 0.64], hex: '#29f0a3' },
+    visual:     { label: 'Visual',          color: [0.58, 0.42, 1.00], hex: '#946bff' },
+    language:   { label: 'Language',        color: [0.98, 0.52, 0.22], hex: '#fa8538' },
+    limbic:     { label: 'Limbic/Memory',   color: [1.00, 0.38, 0.32], hex: '#ff6152' },
+    cerebellar: { label: 'Cerebellar',      color: [0.38, 0.68, 1.00], hex: '#61adff' },
+    subcortical:{ label: 'Thalamic/Relay',  color: [0.88, 0.94, 1.00], hex: '#e0f0ff' }
+  };
+
+  // ---------------------------------------------------------------------------
+  // 3. Anatomically Sculpted Whole-Brain Surface Geometry
+  //    MNI-aligned coords: X = L(-)/R(+), Y = Inf(-)/Sup(+), Z = Post(-)/Ant(+)
+  // ---------------------------------------------------------------------------
+  const cortexPoints = []; // { x, y, z, r, g, b, size, gyral, layer }
+  const deepPoints   = []; // Subcortical nuclei (Thalamus, Hippocampus, Basal Ganglia, Cerebellum, Brainstem)
+
+  function corticalField(px, py, pz) {
+    // Multi-octave meandering cortical gyri & sulci
+    const w1 = Math.sin(px * 13.5 + Math.cos(py * 10.5 + pz * 8.5) * 1.65);
+    const w2 = Math.cos(pz * 12.8 + Math.sin(px * 11.2 - py * 12.0) * 1.55);
+    const w3 = Math.sin((px + py - pz) * 15.0 + Math.cos(pz * 14.0) * 1.1);
+    const raw = Math.abs(w1 * w2 * 0.78 + w3 * 0.22);
+    return clamp(Math.pow(raw, 0.68), 0, 1); // 0 = deep sulcus, 1 = gyral crown
+  }
+
+  function sculptCerebralPoint(side, nx, ny, nz) {
+    // nx in [0, 1] (medial to lateral), ny in [-1, 1], nz in [-1, 1]
+    // Flatten medial wall cleanly across longitudinal fissure
+    const medialGap = 0.028;
+    const lat = Math.pow(nx, 0.80);
+    let x = side * (medialGap + 0.72 * lat);
+    let y = 0.14 + 0.59 * ny;
+    let z = -0.02 + 0.97 * nz;
+
+    // Frontal pole gentle taper & orbital floor concavity
+    if (nz > 0.25) {
+      const fT = smoothstep(0.25, 1.0, nz);
+      x *= 1.0 - 0.22 * fT;
+      if (ny < -0.05) {
+        y += 0.14 * fT * smoothstep(-0.05, -0.75, ny);
+      }
+    }
+
+    // Occipital pole taper & tentorial arch above cerebellum
+    if (nz < -0.35) {
+      const oT = smoothstep(-0.35, -1.0, nz);
+      x *= 1.0 - 0.28 * oT;
+      if (ny < 0.0) {
+        y += 0.24 * oT * smoothstep(0.0, -0.8, ny);
+      }
+    }
+
+    // Temporal lobe lateral-inferior thumb protrusion
+    const tempZ = Math.exp(-Math.pow((nz - 0.02) / 0.36, 2));
+    const tempY = smoothstep(0.08, -0.52, ny);
+    const tempX = smoothstep(0.25, 0.85, nx);
+    const tempW = tempZ * tempY * tempX;
+    x += side * 0.12 * tempW;
+    y -= 0.20 * tempW;
+    z += 0.08 * tempW;
+
+    // Sylvian (Lateral) fissure groove separating temporal from frontal/parietal
+    const sylvLineY = 0.03 + 0.20 * (-nz);
+    if (nz > -0.32 && nz < 0.52 && nx > 0.45) {
+      const dSylv = Math.abs(ny - sylvLineY);
+      const sylvMask = Math.exp(-(dSylv * dSylv) / 0.011) * smoothstep(0.45, 0.85, nx);
+      x -= side * 0.12 * sylvMask;
+    }
+
+    // Central sulcus subtle indentation separating M1/S1
+    const centLineZ = 0.03 + 0.16 * ny;
+    if (ny > 0.05 && nx > 0.12) {
+      const dCent = Math.abs(nz - centLineZ);
+      const centMask = Math.exp(-(dCent * dCent) / 0.0035) * smoothstep(0.05, 0.5, ny);
+      y -= 0.025 * centMask;
+    }
+
+    // Gyral & sulcal displacement
+    const gVal = corticalField(x, y, z);
+    const disp = (gVal - 0.38) * 0.055;
+    const rLen = Math.hypot(x, y - 0.12, z) || 1;
+    x += (x / rLen) * disp * (nx > 0.08 ? 1 : 0.25);
+    y += ((y - 0.12) / rLen) * disp;
+    z += (z / rLen) * disp;
+
+    return { x, y, z, gVal };
+  }
+
+  // Generate Bilateral Cerebral Cortex (~8,800 points)
+  for (let side of [-1, 1]) {
+    for (let i = 0; i < 4400; i++) {
+      // Uniform hemisphere sampling (biased slightly toward lateral convexity for crisp silhouette)
+      const u = rand();
+      const v = rand();
+      const theta = 2 * Math.PI * u;
+      const phi = Math.acos(1 - 2 * v);
+      let nx = Math.abs(Math.sin(phi) * Math.cos(theta));
+      const ny = Math.cos(phi);
+      const nz = Math.sin(phi) * Math.sin(theta);
+
+      // Slight radial thickness inside cortical ribbon (gray matter ~3mm)
+      const p = sculptCerebralPoint(side, nx, ny, nz);
+      const rim = Math.hypot(p.x, p.y - 0.12, p.z);
+      // Sulci are deeper & cool slate-indigo; gyri are bright luminous cyan-blue
+      const gyri = p.gVal;
+      const r = mix(0.06, 0.26, gyri);
+      const g = mix(0.14, 0.54, gyri);
+      const b = mix(0.32, 0.96, gyri);
+      const size = mix(1.5, 3.0, gyri) * (nx < 0.1 ? 0.8 : 1.0);
+      cortexPoints.push({ x: p.x, y: p.y, z: p.z, r, g, b, size, gyri, rim });
+    }
+  }
+
+  // Generate Cerebellum (~1,600 points) with horizontal cerebellar folia ridges
+  for (let side of [-1, 1]) {
+    for (let i = 0; i < 720; i++) {
+      const u = rand();
+      const v = rand();
+      const theta = 2 * Math.PI * u;
+      const phi = Math.acos(1 - 2 * v);
+      const nx = Math.abs(Math.sin(phi) * Math.cos(theta));
+      const ny = Math.cos(phi);
+      const nz = Math.sin(phi) * Math.sin(theta);
+
+      let x = side * (0.04 + 0.41 * Math.pow(nx, 0.82));
+      let y = -0.39 + 0.21 * ny;
+      let z = -0.52 + 0.27 * nz;
+      // Flatten superior cerebellar surface against tentorium
+      if (ny > 0.25) y -= 0.04 * (ny - 0.25);
+
+      // Horizontal folia striations (signature cerebellar banding!)
+      const folia = 0.5 + 0.5 * Math.sin(y * 88.0 + Math.cos(x * 10.0) * 0.6);
+      const disp = (folia - 0.5) * 0.018;
+      z += (nz >= 0 ? 1 : -1) * disp * 0.6;
+      x += side * disp * 0.4;
+
+      deepPoints.push({
+        x, y, z,
+        r: mix(0.10, 0.34, folia),
+        g: mix(0.24, 0.68, folia),
+        b: mix(0.55, 1.00, folia),
+        size: mix(1.4, 2.5, folia),
+        kind: 'cerebellum'
+      });
+    }
+  }
+  // Cerebellar Vermis (midline)
+  for (let i = 0; i < 160; i++) {
+    const a = randRange(-Math.PI * 0.85, Math.PI * 0.85);
+    const x = randRange(-0.055, 0.055);
+    const y = -0.39 + 0.17 * Math.sin(a);
+    const z = -0.52 + 0.20 * Math.cos(a);
+    const folia = 0.5 + 0.5 * Math.sin(y * 92.0);
+    deepPoints.push({
+      x, y, z,
+      r: mix(0.14, 0.40, folia), g: mix(0.32, 0.72, folia), b: mix(0.65, 1.00, folia),
+      size: 2.0, kind: 'cerebellum'
+    });
+  }
+
+  // Generate Brainstem (Midbrain -> Pons belly -> Medulla Oblongata)
+  for (let i = 0; i < 420; i++) {
+    const t = rand(); // 0 = midbrain top (y=-0.10), 1 = medulla base (y=-0.88)
+    const ang = randRange(0, Math.PI * 2);
+    const y = mix(-0.10, -0.88, t);
+    // Pons anterior belly bulge around t = 0.42
+    const ponsBulge = Math.exp(-Math.pow((t - 0.40) / 0.17, 2));
+    const radX = mix(0.13, 0.075, t) + 0.055 * ponsBulge;
+    const radZ = mix(0.11, 0.068, t) + 0.075 * ponsBulge;
+    const zCenter = mix(-0.12, -0.22, t) + 0.045 * ponsBulge;
+    const x = Math.cos(ang) * radX * randRange(0.75, 1.0);
+    const z = zCenter + Math.sin(ang) * radZ * randRange(0.75, 1.0);
+    const band = 0.5 + 0.5 * Math.sin(y * 45 + Math.cos(ang * 2) * 0.5);
+    deepPoints.push({
+      x, y, z,
+      r: mix(0.12, 0.30, band),
+      g: mix(0.36, 0.72, band),
+      b: mix(0.68, 0.98, band),
+      size: mix(1.6, 2.5, ponsBulge),
+      kind: 'brainstem'
+    });
+  }
+
+  // Subcortical Deep Gray Nuclei (Thalamus, Hippocampus C-arch, Amygdala, Basal Ganglia)
+  for (let side of [-1, 1]) {
+    // Thalamus
+    for (let i = 0; i < 160; i++) {
+      const u = rand(), v = rand();
+      const th = 2 * Math.PI * u, ph = Math.acos(1 - 2 * v);
+      const rScale = Math.cbrt(randRange(0.25, 1.0));
+      const x = side * (0.11 + 0.075 * Math.sin(ph) * Math.cos(th) * rScale);
+      const y = 0.02 + 0.065 * Math.cos(ph) * rScale;
+      const z = -0.09 + 0.125 * Math.sin(ph) * Math.sin(th) * rScale;
+      deepPoints.push({ x, y, z, r: 0.75, g: 0.88, b: 1.0, size: 2.3, kind: 'subcortical' });
+    }
+    // Hippocampus (C-shaped seahorse arc)
+    for (let i = 0; i < 150; i++) {
+      const t = rand(); // 0 = head (amygdala), 1 = tail (splenium)
+      const hx = side * (0.24 - 0.08 * t + 0.03 * Math.sin(t * Math.PI)) + gauss() * 0.014;
+      const hy = -0.21 + 0.19 * Math.pow(t, 1.15) + gauss() * 0.014;
+      const hz = 0.16 - 0.42 * t + gauss() * 0.014;
+      deepPoints.push({ x: hx, y: hy, z: hz, r: 1.0, g: 0.42, b: 0.38, size: 2.5, kind: 'subcortical' });
+    }
+    // Caudate + Putamen (Basal Ganglia arc)
+    for (let i = 0; i < 130; i++) {
+      const t = rand();
+      const ang = mix(-0.4, 2.3, t);
+      const bx = side * (0.14 + 0.05 * Math.sin(t * Math.PI)) + gauss() * 0.014;
+      const by = 0.04 + 0.15 * Math.sin(ang) + gauss() * 0.014;
+      const bz = -0.04 + 0.24 * Math.cos(ang) + gauss() * 0.014;
+      deepPoints.push({ x: bx, y: by, z: bz, r: 0.25, g: 0.92, b: 0.72, size: 2.2, kind: 'subcortical' });
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 4. Anatomical Connectome Hubs (42 Named Regions, Bilateral + Midline)
+  // ---------------------------------------------------------------------------
+  const hubs = [];
+  function addBilateralHub(idBase, name, ba, net, freqHz, tractsDesc, pos) {
+    for (let side of [-1, 1]) {
+      const hemi = side < 0 ? 'Left' : 'Right';
+      hubs.push({
+        id: `${idBase}_${side < 0 ? 'L' : 'R'}`,
+        base: idBase,
+        side,
+        name: `${hemi} ${name}`,
+        short: `${side < 0 ? 'L' : 'R'} ${idBase}`,
+        ba,
+        net,
+        freqHz,
+        tractsDesc,
+        x: side * pos[0],
+        y: pos[1],
+        z: pos[2],
+        activation: 0.15,
+        phase: randRange(0, Math.PI * 2),
+        connectedHubs: new Set()
+      });
+    }
+  }
+  function addMidlineHub(id, name, ba, net, freqHz, tractsDesc, pos) {
+    hubs.push({
+      id, base: id, side: 0, name, short: id, ba, net, freqHz, tractsDesc,
+      x: pos[0], y: pos[1], z: pos[2],
+      activation: 0.20, phase: randRange(0, Math.PI * 2),
+      connectedHubs: new Set()
+    });
+  }
+
+  addBilateralHub('dlPFC', 'Dorsolateral Prefrontal', 'BA 9/46', 'executive', 38, 'SLF, Forceps Minor, ATR', [0.36, 0.34, 0.56]);
+  addBilateralHub('mPFC',  'Medial Prefrontal (DMN)', 'BA 10/32', 'dmn', 12, 'Cingulum, Uncinate, Genu', [0.09, 0.16, 0.72]);
+  addBilateralHub('IFG',   "Broca's / Inf. Frontal",  'BA 44/45', 'language', 26, 'Arcuate Fasciculus, IFOF', [0.49, 0.08, 0.38]);
+  addBilateralHub('M1',    'Primary Motor Cortex',    'BA 4',     'motor', 20, 'Corticospinal Tract, CC Body', [0.32, 0.58, 0.06]);
+  addBilateralHub('SMA',   'Supp. Motor Area',        'BA 6',     'motor', 22, 'Frontal Aslant, CST', [0.10, 0.64, 0.16]);
+  addBilateralHub('S1',    'Primary Somatosensory',   'BA 1/2/3', 'motor', 18, 'Thalamocortical, SLF', [0.35, 0.56, -0.09]);
+  addBilateralHub('PCC',   'Posterior Cingulate',     'BA 23/31', 'dmn', 10, 'Cingulum Bundle, Splenium', [0.09, 0.30, -0.38]);
+  addBilateralHub('IPL',   'Inferior Parietal (AG)',  'BA 39/40', 'dmn', 14, 'SLF II/III, Arcuate', [0.49, 0.30, -0.36]);
+  addBilateralHub('pSTG',  "Wernicke's / Sup. Temp.", 'BA 22',    'language', 24, 'Arcuate Fasciculus, ILF', [0.58, -0.03, -0.18]);
+  addBilateralHub('Insula','Anterior Insula',         'BA 13/16', 'salience', 30, 'Uncinate, IFOF, Salience', [0.36, 0.03, 0.16]);
+  addBilateralHub('V1',    'Primary Visual Cortex',   'BA 17',    'visual', 10, 'Optic Radiation, Forceps Major', [0.15, 0.00, -0.88]);
+  addBilateralHub('V4',    'Ventral Visual / Fusiform','BA 19/37','visual', 16, 'ILF, IFOF', [0.36, -0.15, -0.58]);
+  addBilateralHub('Thal',  'Thalamic Relay Complex',  'Pulvinar/MD','subcortical', 11, 'Thalamocortical Radiations', [0.11, 0.02, -0.09]);
+  addBilateralHub('Hipp',  'Hippocampal Formation',   'CA1–CA3/DG','limbic', 6, 'Fornix, Cingulum (Papez)', [0.21, -0.14, -0.04]);
+  addBilateralHub('Amyg',  'Amygdala (Basolateral)',  'Limbic',   'salience', 7, 'Uncinate, Stria Terminalis', [0.23, -0.20, 0.18]);
+  addBilateralHub('Str',   'Striatum (Caudate/Put.)', 'Basal Ganglia','motor', 19, 'Cortico-Striatal-Thalamic', [0.22, 0.04, 0.09]);
+  addBilateralHub('Cereb', 'Cerebellar Cortex',       'Crus I/II','cerebellar', 32, 'Middle & Sup. Cereb. Peduncles', [0.32, -0.43, -0.56]);
+
+  addMidlineHub('ACC',  'Anterior Cingulate (dACC)', 'BA 24/32', 'salience', 8, 'Cingulum, Frontal-Salience', [0.00, 0.25, 0.36]);
+  addMidlineHub('Pons', 'Pontine Nuclei & LC', 'Brainstem', 'cerebellar', 15, 'Corticospinal, Pontocerebellar', [0.00, -0.41, -0.12]);
+  addMidlineHub('Med',  'Medullary Pyramids',  'Brainstem', 'motor', 14, 'Pyramidal Decussation', [0.00, -0.74, -0.20]);
+
+  const hubMap = new Map(hubs.map(h => [h.id, h]));
+
+  // ---------------------------------------------------------------------------
+  // 5. White-Matter Tractography Bundles (Catmull-Rom Curved Fasciculi)
+  // ---------------------------------------------------------------------------
+  const tracts = []; // { pts: [{x,y,z,tx,ty,tz}], net, hubA, hubB, name }
+  const SEGMENTS_PER_TRACT = 22;
+
+  function catmullRom(p0, p1, p2, p3, t) {
+    const t2 = t * t, t3 = t2 * t;
+    return [
+      0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * t + (2*p0[0] - 5*p1[0] + 4*p2[0] - p3[0]) * t2 + (-p0[0] + 3*p1[0] - 3*p2[0] + p3[0]) * t3),
+      0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * t + (2*p0[1] - 5*p1[1] + 4*p2[1] - p3[1]) * t2 + (-p0[1] + 3*p1[1] - 3*p2[1] + p3[1]) * t3),
+      0.5 * ((2 * p1[2]) + (-p0[2] + p2[2]) * t + (2*p0[2] - 5*p1[2] + 4*p2[2] - p3[2]) * t2 + (-p0[2] + 3*p1[2] - 3*p2[2] + p3[2]) * t3)
+    ];
+  }
+
+  function sampleSpline(ctrl, steps) {
+    const n = ctrl.length;
+    const pts = [];
+    for (let i = 0; i <= steps; i++) {
+      const u = (i / steps) * (n - 1);
+      const seg = Math.min(Math.floor(u), n - 2);
+      const t = u - seg;
+      const p0 = ctrl[Math.max(0, seg - 1)];
+      const p1 = ctrl[seg];
+      const p2 = ctrl[seg + 1];
+      const p3 = ctrl[Math.min(n - 1, seg + 2)];
+      pts.push(catmullRom(p0, p1, p2, p3, t));
+    }
+    const out = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[Math.max(0, i - 1)];
+      const b = pts[Math.min(pts.length - 1, i + 1)];
+      let dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
+      const len = Math.hypot(dx, dy, dz) || 1;
+      out.push({ x: pts[i][0], y: pts[i][1], z: pts[i][2], tx: Math.abs(dx / len), ty: Math.abs(dy / len), tz: Math.abs(dz / len) });
+    }
+    return out;
+  }
+
+  function addBundle(hubIdA, hubIdB, midWaypoints, count, spread, net, name) {
+    const hA = hubMap.get(hubIdA);
+    const hB = hubMap.get(hubIdB);
+    if (!hA || !hB) return;
+    hA.connectedHubs.add(hubIdB);
+    hB.connectedHubs.add(hubIdA);
+
+    for (let c = 0; c < count; c++) {
+      const jx = gauss() * spread, jy = gauss() * spread, jz = gauss() * spread;
+      const endJ = spread * 0.65;
+      const ctrl = [
+        [hA.x + gauss() * endJ, hA.y + gauss() * endJ, hA.z + gauss() * endJ],
+        ...midWaypoints.map((w, idx) => {
+          const taper = 1 - 0.15 * Math.abs(idx - (midWaypoints.length - 1) / 2);
+          return [w[0] + jx * taper + gauss() * spread * 0.25, w[1] + jy * taper + gauss() * spread * 0.25, w[2] + jz * taper + gauss() * spread * 0.25];
+        }),
+        [hB.x + gauss() * endJ, hB.y + gauss() * endJ, hB.z + gauss() * endJ]
+      ];
+      tracts.push({
+        pts: sampleSpline(ctrl, SEGMENTS_PER_TRACT),
+        net,
+        hubA: hubIdA,
+        hubB: hubIdB,
+        name
+      });
+    }
+  }
+
+  // A. Commissural Tracts (Corpus Callosum & Anterior Commissure)
+  addBundle('mPFC_L', 'mPFC_R', [[-0.08, 0.14, 0.42], [0.0, 0.15, 0.27], [0.08, 0.14, 0.42]], 28, 0.036, 'dmn', 'Corpus Callosum (Forceps Minor)');
+  addBundle('dlPFC_L','dlPFC_R',[[-0.14, 0.21, 0.32], [0.0, 0.19, 0.24], [0.14, 0.21, 0.32]], 24, 0.042, 'executive', 'Corpus Callosum (Genu)');
+  addBundle('M1_L',   'M1_R',   [[-0.14, 0.34, 0.04], [0.0, 0.24, 0.02], [0.14, 0.34, 0.04]], 30, 0.042, 'motor', 'Corpus Callosum (Body)');
+  addBundle('S1_L',   'S1_R',   [[-0.14, 0.33, -0.10], [0.0, 0.24, -0.11], [0.14, 0.33, -0.10]], 22, 0.038, 'motor', 'Callosal Somatosensory');
+  addBundle('IPL_L',  'IPL_R',  [[-0.16, 0.24, -0.31], [0.0, 0.20, -0.26], [0.16, 0.24, -0.31]], 24, 0.040, 'dmn', 'Corpus Callosum (Isthmus)');
+  addBundle('V1_L',   'V1_R',   [[-0.12, 0.10, -0.52], [0.0, 0.14, -0.28], [0.12, 0.10, -0.52]], 30, 0.040, 'visual', 'Corpus Callosum (Forceps Major)');
+  addBundle('Amyg_L', 'Amyg_R', [[-0.12, -0.10, 0.14], [0.0, -0.05, 0.11], [0.12, -0.10, 0.14]], 14, 0.022, 'limbic', 'Anterior Commissure');
+
+  // B. Bilateral Association Tracts (Cingulum, Arcuate/SLF, IFOF, Uncinate, Fornix)
+  for (let s of [-1, 1]) {
+    const H = s < 0 ? 'L' : 'R';
+    // Cingulum Bundle (mPFC <-> PCC <-> Hippocampus)
+    addBundle(`mPFC_${H}`, `PCC_${H}`, [[s*0.09, 0.30, 0.36], [s*0.09, 0.34, 0.02]], 22, 0.028, 'dmn', 'Cingulum Bundle');
+    addBundle(`PCC_${H}`, `Hipp_${H}`, [[s*0.14, 0.16, -0.40], [s*0.20, -0.04, -0.26]], 18, 0.026, 'limbic', 'Parahippocampal Cingulum');
+
+    // Arcuate Fasciculus & SLF (Broca <-> IPL <-> Wernicke) - slightly denser on Left
+    const arcCount = s < 0 ? 30 : 20;
+    addBundle(`IFG_${H}`, `pSTG_${H}`, [[s*0.46, 0.22, 0.22], [s*0.50, 0.28, -0.04], [s*0.54, 0.14, -0.24]], arcCount, 0.036, 'language', 'Arcuate Fasciculus');
+    addBundle(`dlPFC_${H}`, `IPL_${H}`, [[s*0.42, 0.36, 0.26], [s*0.46, 0.36, -0.08]], 22, 0.036, 'executive', 'Superior Longitudinal Fasciculus (SLF II)');
+
+    // IFOF & ILF (Occipital <-> Temporal <-> Frontal)
+    addBundle(`V1_${H}`, `dlPFC_${H}`, [[s*0.30, -0.06, -0.45], [s*0.33, -0.04, 0.08], [s*0.34, 0.14, 0.38]], 18, 0.034, 'visual', 'Inferior Fronto-Occipital Fasciculus');
+    addBundle(`V4_${H}`, `pSTG_${H}`, [[s*0.46, -0.14, -0.40]], 16, 0.030, 'visual', 'Inferior Longitudinal Fasciculus');
+
+    // Uncinate Fasciculus (Limbic Hook)
+    addBundle(`Amyg_${H}`, `mPFC_${H}`, [[s*0.24, -0.12, 0.30], [s*0.18, 0.02, 0.48]], 16, 0.024, 'salience', 'Uncinate Fasciculus');
+
+    // Fornix (Hippocampus -> arching over Thalamus -> Mammillary/Anterior Thalamus)
+    addBundle(`Hipp_${H}`, `Thal_${H}`, [[s*0.16, 0.02, -0.22], [s*0.06, 0.15, -0.02], [s*0.05, 0.02, 0.06]], 16, 0.020, 'limbic', 'Fornix (Papez Circuit)');
+
+    // Salience Insula <-> dACC & dlPFC
+    addBundle(`Insula_${H}`, 'ACC', [[s*0.22, 0.15, 0.26]], 14, 0.026, 'salience', 'Salience Fronto-Insular Tract');
+    addBundle(`Insula_${H}`, `Amyg_${H}`, [[s*0.30, -0.09, 0.17]], 12, 0.022, 'salience', 'Amygdalo-Insular Tract');
+
+    // C. Projection Tracts: Corticospinal Tract & Corona Radiata
+    addBundle(`M1_${H}`, 'Pons', [[s*0.24, 0.32, 0.02], [s*0.17, 0.04, -0.04], [s*0.11, -0.20, -0.11]], 26, 0.030, 'motor', 'Corticospinal Tract');
+    addBundle(`S1_${H}`, `Thal_${H}`, [[s*0.26, 0.30, -0.09], [s*0.18, 0.14, -0.10]], 18, 0.028, 'motor', 'Superior Thalamic Radiation');
+
+    // Thalamocortical Radiations & Meyer's Loop Optic Radiation
+    addBundle(`Thal_${H}`, `dlPFC_${H}`, [[s*0.18, 0.14, 0.18], [s*0.28, 0.24, 0.38]], 16, 0.032, 'executive', 'Anterior Thalamic Radiation');
+    addBundle(`Thal_${H}`, `V1_${H}`, [[s*0.24, -0.05, -0.24], [s*0.28, -0.06, -0.56]], 20, 0.032, 'visual', "Optic Radiation (Meyer's Loop)");
+    addBundle(`Thal_${H}`, `IPL_${H}`, [[s*0.26, 0.16, -0.22]], 14, 0.028, 'subcortical', 'Posterior Thalamic Radiation');
+    addBundle(`Str_${H}`, `SMA_${H}`, [[s*0.18, 0.34, 0.13]], 14, 0.026, 'motor', 'Cortico-Striatal Loop');
+
+    // D. Cortico-Ponto-Cerebellar & Cerebellothalamic Crossing Loop
+    addBundle('Pons', `Cereb_${H}`, [[s*0.20, -0.44, -0.28], [s*0.30, -0.44, -0.44]], 18, 0.028, 'cerebellar', 'Middle Cerebellar Peduncle');
+    // Superior cerebellar peduncle decussation to contralateral thalamus
+    const oppH = s < 0 ? 'R' : 'L';
+    addBundle(`Cereb_${H}`, `Thal_${oppH}`, [[s*0.16, -0.34, -0.42], [s*0.04, -0.18, -0.22], [-s*0.06, -0.08, -0.14]], 14, 0.022, 'cerebellar', 'Dentatorubrothalamic Tract');
+  }
+
+  // Brainstem Pyramidal Descent (Pons -> Medulla)
+  addBundle('Pons', 'Med', [[0.04, -0.58, -0.15]], 18, 0.024, 'motor', 'Medullary Pyramids');
+  addBundle('Pons', 'Med', [[-0.04, -0.58, -0.15]], 18, 0.024, 'motor', 'Medullary Pyramids');
+
+  // E. Short Cortical U-Fibers (adds unmistakable local cortical richness)
+  const uPairs = [
+    ['dlPFC', 'IFG', 'executive'], ['dlPFC', 'SMA', 'executive'], ['M1', 'SMA', 'motor'],
+    ['M1', 'S1', 'motor'], ['S1', 'IPL', 'motor'], ['IPL', 'V1', 'visual'],
+    ['V4', 'V1', 'visual'], ['IFG', 'Insula', 'salience'], ['pSTG', 'IPL', 'language']
+  ];
+  for (let s of [-1, 1]) {
+    const H = s < 0 ? 'L' : 'R';
+    for (const [a, b, net] of uPairs) {
+      const hA = hubMap.get(`${a}_${H}`), hB = hubMap.get(`${b}_${H}`);
+      if (!hA || !hB) continue;
+      const mx = (hA.x + hB.x) * 0.5 * 0.86;
+      const my = (hA.y + hB.y) * 0.5 * 0.86;
+      const mz = (hA.z + hB.z) * 0.5 * 0.86;
+      addBundle(`${a}_${H}`, `${b}_${H}`, [[mx, my, mz]], 8, 0.026, net, 'Subcortical U-Fibers');
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 6. Action Potential Spikes & Evoked Wave Simulator
+  // ---------------------------------------------------------------------------
+  const spikes = [];
+  const MAX_SPIKES = 420;
+
+  function spawnSpike(tractIdx, dir, speed, power, colorOverride = null) {
+    if (spikes.length >= MAX_SPIKES) spikes.shift();
+    spikes.push({
+      tractIdx,
+      t: dir > 0 ? 0 : 1,
+      dir,
+      speed,
+      power,
+      color: colorOverride
+    });
+  }
+
+  // Seed initial resting-state spontaneous spikes
+  for (let i = 0; i < 160; i++) {
+    spikes.push({
+      tractIdx: Math.floor(rand() * tracts.length),
+      t: rand(),
+      dir: rand() < 0.5 ? 1 : -1,
+      speed: randRange(0.45, 1.05),
+      power: randRange(0.55, 0.95),
+      color: null
+    });
+  }
+
+  // Map hubId -> array of { tractIdx, dir } for fast cascade propagation
+  const hubTracts = new Map();
+  hubs.forEach(h => hubTracts.set(h.id, []));
+  tracts.forEach((tr, idx) => {
+    hubTracts.get(tr.hubA)?.push({ tractIdx: idx, dir: 1, target: tr.hubB });
+    hubTracts.get(tr.hubB)?.push({ tractIdx: idx, dir: -1, target: tr.hubA });
+  });
+
+  const circuitToast = document.getElementById('circuitToast');
+  let toastTimer = null;
+  function showToast(msg) {
+    circuitToast.textContent = msg;
+    circuitToast.style.opacity = '1';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { circuitToast.style.opacity = '0'; }, 2400);
+  }
+
+  function evokeCascade(hubId, labelText = null) {
+    const h = hubMap.get(hubId);
+    if (!h) return;
+    h.activation = 1.65;
+    const links = hubTracts.get(hubId) || [];
+    const burst = Math.min(links.length, 48);
+    for (let i = 0; i < burst; i++) {
+      const link = links[Math.floor((i / burst) * links.length)];
+      spawnSpike(link.tractIdx, link.dir, randRange(0.95, 1.45), 1.35, [1.0, 0.96, 0.72]);
+      const targetHub = hubMap.get(link.target);
+      if (targetHub) {
+        setTimeout(() => {
+          targetHub.activation = Math.max(targetHub.activation, 1.25);
+        }, 280 + Math.random() * 240);
+      }
+    }
+    showToast(labelText || `Evoked Potential: ${h.name} (${h.freqHz} Hz)`);
+  }
+
+  const PRESET_WAVES = [
+    ['Hipp_L',  'Papez Memory Loop · Hippocampus -> Fornix -> Thalamus -> Cingulum'],
+    ['IFG_L',   "Language Cascade · Broca's -> Arcuate Fasciculus -> Wernicke's"],
+    ['V1_L',    'Visual-Executive Sweep · V1 -> Optic Radiation & IFOF -> dlPFC'],
+    ['M1_L',    'Motor Volley · M1 -> Internal Capsule -> Pons -> Medulla'],
+    ['PCC_L',   'Default Mode Synchronization · PCC <-> mPFC <-> IPL'],
+    ['Cereb_R', 'Cerebellothalamic Timing · Cerebellum -> Peduncles -> Thalamus']
+  ];
+  let presetIdx = 0;
+
+  // ---------------------------------------------------------------------------
+  // 7. WebGL1 Renderer (with Automatic Canvas 2D Fallback)
+  // ---------------------------------------------------------------------------
+  const stage = document.getElementById('stage');
+  const glCanvas = document.getElementById('glCanvas');
+  const hudCanvas = document.getElementById('hudCanvas');
+  const hudCtx = hudCanvas.getContext('2d');
+
+  let mode = 'connectome'; // 'connectome' | 'dti' | 'firing' | 'deep'
+  let cortexOpacity = 0.58;
+  let spinning = true;
+  let yaw = 0.72;
+  let pitch = -0.24;
+  let zoom = 1.0;
+  let hoveredHub = null;
+  let selectedHub = null;
+
+  const gl = glCanvas.getContext('webgl', { antialias: true, alpha: true, premultipliedAlpha: false });
+
+  // Build static vertex arrays for tracts (line segments)
+  const tractVertCount = tracts.length * SEGMENTS_PER_TRACT * 2;
+  const tractPosArr = new Float32Array(tractVertCount * 3);
+  const tractColArr = new Float32Array(tractVertCount * 4);
+
+  function rebuildTractColors() {
+    let ptr = 0;
+    const activeHub = hoveredHub || selectedHub;
+    for (let ti = 0; ti < tracts.length; ti++) {
+      const tr = tracts[ti];
+      const netCol = NETWORKS[tr.net].color;
+      const isHighlighted = activeHub && (tr.hubA === activeHub.id || tr.hubB === activeHub.id);
+      const dimFactor = activeHub ? (isHighlighted ? 1.55 : 0.24) : 1.0;
+
+      for (let s = 0; s < SEGMENTS_PER_TRACT; s++) {
+        const pA = tr.pts[s];
+        const pB = tr.pts[s + 1];
+        for (const p of [pA, pB]) {
+          let r, g, b, a;
+          if (mode === 'dti') {
+            // Authentic DTI directional RGB: L-R Red, S-I Blue, A-P Green
+            r = clamp(p.tx * 1.15 + 0.08, 0, 1);
+            g = clamp(p.tz * 1.15 + 0.08, 0, 1);
+            b = clamp(p.ty * 1.15 + 0.10, 0, 1);
+            a = 0.24 * dimFactor;
+          } else if (mode === 'firing') {
+            r = netCol[0] * 0.45 + 0.08;
+            g = netCol[1] * 0.45 + 0.14;
+            b = netCol[2] * 0.55 + 0.26;
+            a = 0.12 * dimFactor;
+          } else if (mode === 'deep') {
+            const isDeepTract = (tr.net === 'limbic' || tr.net === 'subcortical' || tr.net === 'cerebellar' || tr.name.includes('Fornix') || tr.name.includes('Corticospinal') || tr.name.includes('Callosum'));
+            r = netCol[0]; g = netCol[1]; b = netCol[2];
+            a = (isDeepTract ? 0.34 : 0.05) * dimFactor;
+          } else {
+            r = netCol[0]; g = netCol[1]; b = netCol[2];
+            a = 0.20 * dimFactor;
+          }
+          tractColArr[ptr * 4]     = clamp(r, 0, 1);
+          tractColArr[ptr * 4 + 1] = clamp(g, 0, 1);
+          tractColArr[ptr * 4 + 2] = clamp(b, 0, 1);
+          tractColArr[ptr * 4 + 3] = clamp(a, 0, 0.92);
+          ptr++;
+        }
+      }
+    }
+  }
+
+  // Fill static tract positions once
+  {
+    let pPtr = 0;
+    for (let ti = 0; ti < tracts.length; ti++) {
+      const pts = tracts[ti].pts;
+      for (let s = 0; s < SEGMENTS_PER_TRACT; s++) {
+        const a = pts[s], b = pts[s + 1];
+        tractPosArr[pPtr++] = a.x; tractPosArr[pPtr++] = a.y; tractPosArr[pPtr++] = a.z;
+        tractPosArr[pPtr++] = b.x; tractPosArr[pPtr++] = b.y; tractPosArr[pPtr++] = b.z;
+      }
+    }
+  }
+  rebuildTractColors();
+
+  // Build static point buffer for cortex + deep structures
+  const allShellPts = [...cortexPoints, ...deepPoints];
+  const shellCount = allShellPts.length;
+  const shellPosArr = new Float32Array(shellCount * 3);
+  const shellColArr = new Float32Array(shellCount * 4);
+  const shellSizeArr = new Float32Array(shellCount);
+
+  function rebuildShellColors() {
+    const cortexAlpha = mode === 'deep' ? cortexOpacity * 0.18 : cortexOpacity * 0.42;
+    const deepAlpha = mode === 'deep' ? 0.62 : Math.max(0.28, cortexOpacity * 0.58);
+    for (let i = 0; i < shellCount; i++) {
+      const p = allShellPts[i];
+      const isCortex = i < cortexPoints.length;
+      shellPosArr[i * 3]     = p.x;
+      shellPosArr[i * 3 + 1] = p.y;
+      shellPosArr[i * 3 + 2] = p.z;
+      shellColArr[i * 4]     = p.r;
+      shellColArr[i * 4 + 1] = p.g;
+      shellColArr[i * 4 + 2] = p.b;
+      shellColArr[i * 4 + 3] = isCortex ? cortexAlpha * (0.45 + 0.55 * p.gyri) : deepAlpha;
+      shellSizeArr[i] = p.size;
+    }
+  }
+  rebuildShellColors();
+
+  // Dynamic buffer for hubs + spikes + spike trails (up to ~3,000 points)
+  const MAX_DYN_PTS = 3000;
+  const dynPosArr  = new Float32Array(MAX_DYN_PTS * 3);
+  const dynColArr  = new Float32Array(MAX_DYN_PTS * 4);
+  const dynSizeArr = new Float32Array(MAX_DYN_PTS);
+
+  // Camera Projection Matrix helper
+  function buildMVP(aspect) {
+    const fov = (37 * Math.PI) / 180;
+    const f = 1 / Math.tan(fov / 2);
+    const near = 0.2, far = 20.0;
+    const dist = 3.15 / zoom;
+
+    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const cp = Math.cos(pitch), sp = Math.sin(pitch);
+
+    // View rotation: Yaw around Y, then Pitch around X, then translate (0, +0.06, -dist)
+    // Column-major 4x4 MVP = P * V
+    const r00 = cy,      r01 = 0,   r02 = -sy;
+    const r10 = sp * sy, r11 = cp,  r12 = sp * cy;
+    const r20 = cp * sy, r21 = -sp, r22 = cp * cy;
+
+    const tx = 0, ty = 0.08, tz = -dist;
+    const sx = f / aspect, syP = f;
+    const sz = (far + near) / (near - far);
+    const sw = (2 * far * near) / (near - far);
+
+    const m = new Float32Array(16);
+    m[0] = sx * r00; m[1] = syP * r10; m[2] = sz * r20; m[3] = -r20;
+    m[4] = sx * r01; m[5] = syP * r11; m[6] = sz * r21; m[7] = -r21;
+    m[8] = sx * r02; m[9] = syP * r12; m[10]= sz * r22; m[11]= -r22;
+    m[12]= sx * tx;  m[13]= syP * ty;  m[14]= sz * tz + sw; m[15] = -tz;
+    return { m, r00, r01, r02, r10, r11, r12, r20, r21, r22, tx, ty, tz, sx, syP };
+  }
+
+  let glProgram = null;
+  let glBuffers = null;
+
+  if (gl) {
+    const vsSrc = `
+      attribute vec3 aPos;
+      attribute vec4 aCol;
+      attribute float aSize;
+      uniform mat4 uMVP;
+      uniform float uDPR;
+      uniform float uIsLine;
+      varying vec4 vCol;
+      varying float vDepth;
+      void main() {
+        vec4 clip = uMVP * vec4(aPos, 1.0);
+        gl_Position = clip;
+        float depthFade = clamp(1.38 - (clip.w - 2.0) * 0.26, 0.28, 1.15);
+        vCol = vec4(aCol.rgb, aCol.a * depthFade);
+        vDepth = clip.w;
+        if (uIsLine < 0.5) {
+          gl_PointSize = aSize * uDPR * (3.1 / max(clip.w, 0.8));
+        } else {
+          gl_PointSize = 1.0;
+        }
+      }
+    `;
+    const fsSrc = `
+      precision mediump float;
+      uniform float uIsLine;
+      uniform float uGlowMode;
+      varying vec4 vCol;
+      void main() {
+        if (uIsLine > 0.5) {
+          gl_FragColor = vCol;
+        } else {
+          vec2 d = gl_PointCoord - vec2(0.5);
+          float r2 = dot(d, d) * 4.0;
+          if (r2 > 1.0) discard;
+          float falloff = uGlowMode > 0.5
+            ? exp(-r2 * 3.8) * (1.0 - r2)
+            : smoothstep(1.0, 0.1, r2);
+          gl_FragColor = vec4(vCol.rgb, vCol.a * falloff);
+        }
+      }
+    `;
+
+    function compile(type, src) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      return sh;
+    }
+
+    glProgram = gl.createProgram();
+    gl.attachShader(glProgram, compile(gl.VERTEX_SHADER, vsSrc));
+    gl.attachShader(glProgram, compile(gl.FRAGMENT_SHADER, fsSrc));
+    gl.linkProgram(glProgram);
+    gl.useProgram(glProgram);
+
+    const tractPosBuf  = gl.createBuffer();
+    const tractColBuf  = gl.createBuffer();
+    const shellPosBuf  = gl.createBuffer();
+    const shellColBuf  = gl.createBuffer();
+    const shellSizeBuf = gl.createBuffer();
+    const dynPosBuf    = gl.createBuffer();
+    const dynColBuf    = gl.createBuffer();
+    const dynSizeBuf   = gl.createBuffer();
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, tractPosBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, tractPosArr, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, tractColBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, tractColArr, gl.DYNAMIC_DRAW);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, shellPosBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, shellPosArr, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, shellColBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, shellColArr, gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, shellSizeBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, shellSizeArr, gl.STATIC_DRAW);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, dynPosBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, dynPosArr, gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, dynColBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, dynColArr, gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, dynSizeBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, dynSizeArr, gl.DYNAMIC_DRAW);
+
+    glBuffers = {
+      tractPosBuf, tractColBuf,
+      shellPosBuf, shellColBuf, shellSizeBuf,
+      dynPosBuf, dynColBuf, dynSizeBuf,
+      aPos: gl.getAttribLocation(glProgram, 'aPos'),
+      aCol: gl.getAttribLocation(glProgram, 'aCol'),
+      aSize: gl.getAttribLocation(glProgram, 'aSize'),
+      uMVP: gl.getUniformLocation(glProgram, 'uMVP'),
+      uDPR: gl.getUniformLocation(glProgram, 'uDPR'),
+      uIsLine: gl.getUniformLocation(glProgram, 'uIsLine'),
+      uGlowMode: gl.getUniformLocation(glProgram, 'uGlowMode')
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 8. UI Wiring & Mode Legends
+  // ---------------------------------------------------------------------------
+  const legendEl = document.getElementById('legend');
+  const inspTitle = document.getElementById('inspTitle');
+  const inspMeta = document.getElementById('inspMeta');
+  const statsLine = document.getElementById('statsLine');
+
+  statsLine.textContent = `${tracts.length} White-Matter Tracts · ${hubs.length} Anatomical Hubs · ${(shellCount).toLocaleString()} Cortical/Subcortical Loci`;
+
+  function updateLegend() {
+    if (mode === 'dti') {
+      legendEl.innerHTML = `
+        <span class="leg-item"><i class="leg-dot" style="background:#f43f5e"></i>L↔R Commissural</span>
+        <span class="leg-item"><i class="leg-dot" style="background:#34d399"></i>A↔P Association</span>
+        <span class="leg-item"><i class="leg-dot" style="background:#38bdf8"></i>S↔I Projection</span>
+      `;
+    } else {
+      const keys = mode === 'deep'
+        ? ['limbic', 'subcortical', 'motor', 'cerebellar']
+        : ['dmn', 'executive', 'salience', 'motor', 'visual', 'language', 'limbic'];
+      legendEl.innerHTML = keys.map(k => {
+        const n = NETWORKS[k];
+        return `<span class="leg-item"><i class="leg-dot" style="background:${n.hex}"></i>${n.label}</span>`;
+      }).join('');
+    }
+  }
+  updateLegend();
+
+  function updateInspector() {
+    const h = hoveredHub || selectedHub;
+    if (!h) {
+      inspTitle.textContent = mode === 'dti' ? 'DTI Diffusion Tensor Tractography' : 'Whole-Brain Connectome Dynamics';
+      inspMeta.textContent = 'Hover or click any cortical/subcortical hub to inspect & stimulate';
+      return;
+    }
+    const net = NETWORKS[h.net];
+    inspTitle.innerHTML = `<span style="color:${net.hex}">${h.name}</span> <span class="ba-tag">(${h.ba})</span>`;
+    inspMeta.textContent = `${net.label} · ~${h.freqHz} Hz · ${h.tractsDesc}`;
+  }
+
+  document.querySelectorAll('.mode-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      mode = btn.dataset.mode;
+      document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b === btn));
+      rebuildTractColors();
+      rebuildShellColors();
+      if (gl && glBuffers) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.tractColBuf);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, tractColArr);
+        gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.shellColBuf);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, shellColArr);
+      }
+      updateLegend();
+      updateInspector();
+    });
+  });
+
+  document.getElementById('cortexRange').addEventListener('input', e => {
+    cortexOpacity = Number(e.target.value) / 100;
+    rebuildShellColors();
+    if (gl && glBuffers) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.shellColBuf);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, shellColArr);
+    }
+  });
+
+  const spinBtn = document.getElementById('spinBtn');
+  spinBtn.addEventListener('click', () => {
+    spinning = !spinning;
+    spinBtn.textContent = spinning ? 'Spin: On' : 'Spin: Off';
+  });
+
+  document.getElementById('pulseBtn').addEventListener('click', () => {
+    const [hubId, msg] = PRESET_WAVES[presetIdx % PRESET_WAVES.length];
+    presetIdx++;
+    evokeCascade(hubId, msg);
+  });
+
+  // ---------------------------------------------------------------------------
+  // 9. Pointer Orbit, Zoom & Hub Raycasting
+  // ---------------------------------------------------------------------------
+  let isDragging = false;
+  let dragDist = 0;
+  let lastX = 0, lastY = 0;
+  let projectedHubs = [];
+
+  glCanvas.addEventListener('pointerdown', e => {
+    isDragging = true;
+    dragDist = 0;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    glCanvas.setPointerCapture(e.pointerId);
+  });
+
+  glCanvas.addEventListener('pointermove', e => {
+    const rect = glCanvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+
+    if (isDragging) {
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      dragDist += Math.hypot(dx, dy);
+      yaw -= dx * 0.008;
+      pitch = clamp(pitch + dy * 0.007, -1.25, 1.25);
+      lastX = e.clientX;
+      lastY = e.clientY;
+      return;
+    }
+
+    // Find closest projected hub within 20px
+    let best = null, bestD = 20;
+    for (const ph of projectedHubs) {
+      const d = Math.hypot(ph.sx - mx, ph.sy - my);
+      if (d < bestD) { bestD = d; best = ph.hub; }
+    }
+    if (best !== hoveredHub) {
+      hoveredHub = best;
+      glCanvas.style.cursor = hoveredHub ? 'pointer' : 'grab';
+      rebuildTractColors();
+      if (gl && glBuffers) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.tractColBuf);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, tractColArr);
+      }
+      updateInspector();
+    }
+  });
+
+  glCanvas.addEventListener('pointerup', e => {
+    if (isDragging && dragDist < 5 && hoveredHub) {
+      selectedHub = hoveredHub;
+      evokeCascade(hoveredHub.id);
+      updateInspector();
+    } else if (isDragging && dragDist < 5 && !hoveredHub && selectedHub) {
+      selectedHub = null;
+      rebuildTractColors();
+      if (gl && glBuffers) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.tractColBuf);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, tractColArr);
+      }
+      updateInspector();
+    }
+    isDragging = false;
+  });
+
+  glCanvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    zoom = clamp(zoom * (e.deltaY > 0 ? 0.92 : 1.08), 0.65, 2.15);
+  }, { passive: false });
+
+  // ---------------------------------------------------------------------------
+  // 10. Main 60fps Animation Loop
+  // ---------------------------------------------------------------------------
+  let lastTime = performance.now();
+  let spawnAcc = 0;
+
+  function resizeCanvases() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = stage.clientWidth;
+    const h = stage.clientHeight;
+    if (glCanvas.width !== Math.round(w * dpr) || glCanvas.height !== Math.round(h * dpr)) {
+      glCanvas.width = Math.round(w * dpr);
+      glCanvas.height = Math.round(h * dpr);
+      hudCanvas.width = Math.round(w * dpr);
+      hudCanvas.height = Math.round(h * dpr);
+    }
+    return { w, h, dpr };
+  }
+
+  function frame(now) {
+    const dt = Math.min((now - lastTime) / 1000, 0.05);
+    lastTime = now;
+    const tSec = now * 0.001;
+
+    if (spinning && !isDragging) {
+      yaw += dt * 0.28;
+    }
+
+    // Spontaneous neural firing + saltatory propagation
+    spawnAcc += dt * (mode === 'firing' ? 110 : 48);
+    while (spawnAcc >= 1) {
+      spawnAcc -= 1;
+      const ti = Math.floor(rand() * tracts.length);
+      spawnSpike(ti, rand() < 0.5 ? 1 : -1, randRange(0.55, 1.15), randRange(0.6, 1.0));
+    }
+
+    // Advance hubs oscillatory phase & decay activation
+    for (const h of hubs) {
+      h.activation = mix(h.activation, 0.18 + 0.14 * Math.sin(tSec * (h.freqHz * 0.25) + h.phase), dt * 3.5);
+    }
+
+    // Advance action potential spikes along 3D tract splines
+    let dynCount = 0;
+    for (let i = spikes.length - 1; i >= 0; i--) {
+      const sp = spikes[i];
+      sp.t += sp.dir * sp.speed * dt;
+      if (sp.t < 0 || sp.t > 1) {
+        // Trigger subtle synaptic arrival flash at destination hub
+        const tr = tracts[sp.tractIdx];
+        const destId = sp.dir > 0 ? tr.hubB : tr.hubA;
+        const destHub = hubMap.get(destId);
+        if (destHub) destHub.activation = Math.min(1.6, destHub.activation + 0.08 * sp.power);
+        spikes.splice(i, 1);
+        continue;
+      }
+
+      const tr = tracts[sp.tractIdx];
+      const netCol = sp.color || NETWORKS[tr.net].color;
+      // Draw head + 3-point comet trail
+      for (let k = 0; k < 4; k++) {
+        if (dynCount >= MAX_DYN_PTS - hubs.length * 2) break;
+        const tt = clamp(sp.t - sp.dir * k * 0.028, 0, 1);
+        const fIdx = tt * SEGMENTS_PER_TRACT;
+        const i0 = Math.min(Math.floor(fIdx), SEGMENTS_PER_TRACT - 1);
+        const frac = fIdx - i0;
+        const p0 = tr.pts[i0], p1 = tr.pts[i0 + 1];
+        const x = mix(p0.x, p1.x, frac);
+        const y = mix(p0.y, p1.y, frac);
+        const z = mix(p0.z, p1.z, frac);
+        const fade = Math.pow(0.52, k) * sp.power * (mode === 'firing' ? 1.25 : 0.95);
+
+        dynPosArr[dynCount * 3]     = x;
+        dynPosArr[dynCount * 3 + 1] = y;
+        dynPosArr[dynCount * 3 + 2] = z;
+        // White-hot leading core fading into network color
+        dynColArr[dynCount * 4]     = mix(netCol[0], 1.0, k === 0 ? 0.75 : 0.15);
+        dynColArr[dynCount * 4 + 1] = mix(netCol[1], 1.0, k === 0 ? 0.75 : 0.15);
+        dynColArr[dynCount * 4 + 2] = mix(netCol[2], 1.0, k === 0 ? 0.75 : 0.15);
+        dynColArr[dynCount * 4 + 3] = clamp(fade, 0, 1);
+        dynSizeArr[dynCount] = (k === 0 ? 7.2 : 4.8 - k * 0.9) * (mode === 'firing' ? 1.2 : 1.0);
+        dynCount++;
+      }
+    }
+
+    // Add anatomical hubs (soft outer halo + crisp inner soma core)
+    const activeHub = hoveredHub || selectedHub;
+    for (const h of hubs) {
+      if (dynCount >= MAX_DYN_PTS - 2) break;
+      const netCol = NETWORKS[h.net].color;
+      const isFocus = activeHub && activeHub.id === h.id;
+      const isLinked = activeHub && activeHub.connectedHubs.has(h.id);
+      const boost = isFocus ? 1.75 : isLinked ? 1.25 : activeHub ? 0.45 : 1.0;
+      const pulse = clamp(h.activation * boost, 0.2, 1.8);
+
+      // Outer synaptic halo
+      dynPosArr[dynCount * 3] = h.x; dynPosArr[dynCount * 3 + 1] = h.y; dynPosArr[dynCount * 3 + 2] = h.z;
+      dynColArr[dynCount * 4] = netCol[0]; dynColArr[dynCount * 4 + 1] = netCol[1]; dynColArr[dynCount * 4 + 2] = netCol[2];
+      dynColArr[dynCount * 4 + 3] = clamp(0.45 * pulse, 0, 0.95);
+      dynSizeArr[dynCount] = (isFocus ? 20.0 : 12.0) * (0.85 + 0.3 * pulse);
+      dynCount++;
+
+      // Bright core
+      dynPosArr[dynCount * 3] = h.x; dynPosArr[dynCount * 3 + 1] = h.y; dynPosArr[dynCount * 3 + 2] = h.z;
+      dynColArr[dynCount * 4] = mix(netCol[0], 1, 0.65);
+      dynColArr[dynCount * 4 + 1] = mix(netCol[1], 1, 0.65);
+      dynColArr[dynCount * 4 + 2] = mix(netCol[2], 1, 0.65);
+      dynColArr[dynCount * 4 + 3] = clamp(0.85 * pulse, 0, 1);
+      dynSizeArr[dynCount] = isFocus ? 8.5 : 5.2;
+      dynCount++;
+    }
+
+    const { w, h, dpr } = resizeCanvases();
+    const aspect = w / Math.max(h, 1);
+    const cam = buildMVP(aspect);
+
+    // Project hubs to 2D CSS pixel space for hover picking & callout label
+    projectedHubs = [];
+    for (const hub of hubs) {
+      const rx = cam.r00 * hub.x + cam.r01 * hub.y + cam.r02 * hub.z + cam.tx;
+      const ry = cam.r10 * hub.x + cam.r11 * hub.y + cam.r12 * hub.z + cam.ty;
+      const rz = cam.r20 * hub.x + cam.r21 * hub.y + cam.r22 * hub.z + cam.tz;
+      const cw = -rz;
+      if (cw > 0.4) {
+        const ndcX = (cam.sx * rx) / cw;
+        const ndcY = (cam.syP * ry) / cw;
+        projectedHubs.push({
+          hub,
+          sx: (ndcX * 0.5 + 0.5) * w,
+          sy: (0.5 - ndcY * 0.5) * h,
+          depth: cw
+        });
+      }
+    }
+
+    if (gl && glProgram) {
+      gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE); // Additive bioluminescent glow
+
+      gl.uniformMatrix4fv(glBuffers.uMVP, false, cam.m);
+      gl.uniform1f(glBuffers.uDPR, dpr);
+
+      // 1) Cortical & Deep Brain Point Shell
+      gl.uniform1f(glBuffers.uIsLine, 0.0);
+      gl.uniform1f(glBuffers.uGlowMode, 0.0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.shellPosBuf);
+      gl.enableVertexAttribArray(glBuffers.aPos);
+      gl.vertexAttribPointer(glBuffers.aPos, 3, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.shellColBuf);
+      gl.enableVertexAttribArray(glBuffers.aCol);
+      gl.vertexAttribPointer(glBuffers.aCol, 4, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.shellSizeBuf);
+      gl.enableVertexAttribArray(glBuffers.aSize);
+      gl.vertexAttribPointer(glBuffers.aSize, 1, gl.FLOAT, false, 0, 0);
+      gl.drawArrays(gl.POINTS, 0, shellCount);
+
+      // 2) White-Matter Tractography Fibers
+      gl.uniform1f(glBuffers.uIsLine, 1.0);
+      gl.disableVertexAttribArray(glBuffers.aSize);
+      gl.vertexAttrib1f(glBuffers.aSize, 1.0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.tractPosBuf);
+      gl.vertexAttribPointer(glBuffers.aPos, 3, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.tractColBuf);
+      gl.vertexAttribPointer(glBuffers.aCol, 4, gl.FLOAT, false, 0, 0);
+      gl.drawArrays(gl.LINES, 0, tractVertCount);
+
+      // 3) Synaptic Hubs & Action Potentials
+      gl.uniform1f(glBuffers.uIsLine, 0.0);
+      gl.uniform1f(glBuffers.uGlowMode, 1.0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.dynPosBuf);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, dynPosArr.subarray(0, dynCount * 3));
+      gl.vertexAttribPointer(glBuffers.aPos, 3, gl.FLOAT, false, 0, 0);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.dynColBuf);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, dynColArr.subarray(0, dynCount * 4));
+      gl.vertexAttribPointer(glBuffers.aCol, 4, gl.FLOAT, false, 0, 0);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.dynSizeBuf);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, dynSizeArr.subarray(0, dynCount));
+      gl.enableVertexAttribArray(glBuffers.aSize);
+      gl.vertexAttribPointer(glBuffers.aSize, 1, gl.FLOAT, false, 0, 0);
+      gl.drawArrays(gl.POINTS, 0, dynCount);
+    }
+
+    // 4) Crisp 2D HUD Callout Overlay (plus automatic 2D fallback if WebGL unavailable)
+    hudCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    hudCtx.clearRect(0, 0, w, h);
+
+    if (!gl || !glProgram) {
+      const proj = (px, py, pz) => {
+        const rx = cam.r00 * px + cam.r01 * py + cam.r02 * pz + cam.tx;
+        const ry = cam.r10 * px + cam.r11 * py + cam.r12 * pz + cam.ty;
+        const rz = cam.r20 * px + cam.r21 * py + cam.r22 * pz + cam.tz;
+        const cw = -rz;
+        if (cw <= 0.4) return null;
+        return [(cam.sx * rx / cw * 0.5 + 0.5) * w, (0.5 - cam.syP * ry / cw * 0.5) * h, cw];
+      };
+      hudCtx.save();
+      hudCtx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < shellCount; i += 3) {
+        const p = allShellPts[i];
+        const q = proj(p.x, p.y, p.z);
+        if (!q) continue;
+        hudCtx.fillStyle = `rgba(${Math.round(p.r*255)},${Math.round(p.g*255)},${Math.round(p.b*255)},${(shellColArr[i*4+3]*0.9).toFixed(2)})`;
+        hudCtx.fillRect(q[0], q[1], 1.6, 1.6);
+      }
+      hudCtx.lineWidth = 0.9;
+      for (let ti = 0; ti < tracts.length; ti++) {
+        const tr = tracts[ti];
+        const c = NETWORKS[tr.net].color;
+        hudCtx.strokeStyle = `rgba(${Math.round(c[0]*255)},${Math.round(c[1]*255)},${Math.round(c[2]*255)},0.22)`;
+        hudCtx.beginPath();
+        let started = false;
+        for (let s = 0; s < tr.pts.length; s += 2) {
+          const q = proj(tr.pts[s].x, tr.pts[s].y, tr.pts[s].z);
+          if (!q) continue;
+          if (!started) { hudCtx.moveTo(q[0], q[1]); started = true; }
+          else hudCtx.lineTo(q[0], q[1]);
+        }
+        hudCtx.stroke();
+      }
+      for (let i = 0; i < dynCount; i++) {
+        const q = proj(dynPosArr[i*3], dynPosArr[i*3+1], dynPosArr[i*3+2]);
+        if (!q) continue;
+        hudCtx.fillStyle = `rgba(${Math.round(dynColArr[i*4]*255)},${Math.round(dynColArr[i*4+1]*255)},${Math.round(dynColArr[i*4+2]*255)},${dynColArr[i*4+3].toFixed(2)})`;
+        hudCtx.beginPath();
+        hudCtx.arc(q[0], q[1], Math.max(1.2, dynSizeArr[i] * 0.35), 0, Math.PI * 2);
+        hudCtx.fill();
+      }
+      hudCtx.restore();
+    }
+
+    if (activeHub) {
+      const match = projectedHubs.find(p => p.hub.id === activeHub.id);
+      if (match) {
+        const netHex = NETWORKS[activeHub.net].hex;
+        hudCtx.save();
+        hudCtx.strokeStyle = netHex;
+        hudCtx.lineWidth = 1.5;
+        hudCtx.beginPath();
+        hudCtx.arc(match.sx, match.sy, 11, 0, Math.PI * 2);
+        hudCtx.stroke();
+
+        const dirX = match.sx < w * 0.5 ? -1 : 1;
+        const lx = clamp(match.sx + dirX * 26, 70, w - 95);
+        const ly = clamp(match.sy - 20, 44, h - 44);
+        hudCtx.beginPath();
+        hudCtx.moveTo(match.sx + dirX * 9, match.sy - 7);
+        hudCtx.lineTo(lx, ly);
+        hudCtx.stroke();
+
+        hudCtx.font = '600 11px ui-sans-serif, system-ui, sans-serif';
+        const label = `${activeHub.short} · ${activeHub.ba}`;
+        const tw = hudCtx.measureText(label).width;
+        const bx = dirX < 0 ? lx - tw - 12 : lx;
+        hudCtx.fillStyle = 'rgba(4, 9, 20, 0.86)';
+        hudCtx.beginPath();
+        hudCtx.roundRect(bx, ly - 11, tw + 12, 20, 5);
+        hudCtx.fill();
+        hudCtx.strokeStyle = 'rgba(255,255,255,0.18)';
+        hudCtx.lineWidth = 1;
+        hudCtx.stroke();
+        hudCtx.fillStyle = '#f1f5f9';
+        hudCtx.fillText(label, bx + 6, ly + 3);
+        hudCtx.restore();
+      }
+    }
+
+    requestAnimationFrame(frame);
+  }
+
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
